@@ -12,11 +12,11 @@ from .config import ExperimentConfig
 from .metrics import result_metrics
 
 ONLINE_AUGMENTATION = {
-    "hsv_h": 0.022, # ~8%
-    "hsv_s": 0.25,
-    "hsv_v": 0.25,
-    "scale": 0.20,
-    "shear": 7.0,
+    "hsv_h": 0.022, # hue, ~8%
+    "hsv_s": 0.25, # saturation
+    "hsv_v": 0.25, # brightness
+    "scale": 0.20, # zoom in/out
+    "shear": 7.0, # shear angle in degrees
     "degrees": 0.0,
     "translate": 0.0,
     "perspective": 0.0,
