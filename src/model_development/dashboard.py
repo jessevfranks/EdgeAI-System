@@ -124,6 +124,20 @@ def _best_fitness(rows: list[dict[str, Any]]) -> float | None:
     return max(scores) if scores else None
 
 
+def _progress_percent(record: ExperimentRecord, completed_steps: int) -> str:
+    if record.action not in {"train", "tune"}:
+        return "—"
+    if record.status == "completed":
+        return "100%"
+    if record.action == "train":
+        completed_work = completed_steps
+        total_work = record.config["epochs"]
+    else:
+        completed_work = completed_steps * record.config["epochs"]
+        total_work = record.config["epochs"] * record.config["iterations"]
+    return f"{min(completed_work / total_work, 1):.0%}"
+
+
 def _promoted_config(record: ExperimentRecord, trial: dict[str, Any]) -> ExperimentConfig:
     source = ExperimentConfig.from_dict(record.config)
     return ExperimentConfig(
@@ -269,6 +283,8 @@ def _experiments_page(storage: ExperimentStorage) -> None:
 
     table = []
     for record in records:
+        if record.status in {"starting", "running"}:
+            record = sync_metrics(storage, record)
         rows = storage.metrics(record.id, _metric_kind(record))
         table.append(
             {
@@ -278,7 +294,7 @@ def _experiments_page(storage: ExperimentStorage) -> None:
                 "status": record.status,
                 "export": record.export_status,
                 "device": record.device,
-                "progress": len(rows),
+                "progress": _progress_percent(record, len(rows)),
                 "best fitness": _best_fitness(rows),
                 "created": record.created_at,
             }

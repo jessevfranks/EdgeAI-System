@@ -8,6 +8,8 @@ from streamlit.testing.v1 import AppTest
 from model_development.config import ExperimentConfig
 from model_development.dashboard import (
     _evaluation_config,
+    _experiment_actions,
+    _progress_percent,
     _promoted_config,
     _start_worker,
     _stop_worker,
@@ -105,3 +107,59 @@ def test_stop_worker_terminates_running_process(tmp_path: Path, monkeypatch) -> 
     assert killed
     assert stopped.status == "stopped"
     assert stopped.worker_pid is None
+
+
+def test_stop_button_opens_confirmation_dialog(tmp_path: Path, monkeypatch) -> None:
+    storage = ExperimentStorage(tmp_path / "experiments.sqlite3")
+    record = storage.create_experiment(
+        ExperimentConfig(action="train", name="train", data=str(_dataset(tmp_path)))
+    )
+    record = storage.set_status(record.id, "running")
+    opened = []
+
+    monkeypatch.setattr(
+        "model_development.dashboard.st.button",
+        lambda *args, **kwargs: True,
+    )
+    monkeypatch.setattr(
+        "model_development.dashboard._confirm_stop",
+        lambda selected_storage, selected_record: opened.append(
+            (selected_storage, selected_record.id)
+        ),
+    )
+
+    _experiment_actions(storage, record, [])
+
+    assert opened == [(storage, record.id)]
+
+
+def test_progress_uses_percent_for_training_and_tuning(tmp_path: Path) -> None:
+    storage = ExperimentStorage(tmp_path / "experiments.sqlite3")
+    dataset = str(_dataset(tmp_path))
+    training = storage.create_experiment(
+        ExperimentConfig(action="train", name="train", data=dataset, epochs=30)
+    )
+    tuning = storage.create_experiment(
+        ExperimentConfig(
+            action="tune",
+            name="tune",
+            data=dataset,
+            epochs=30,
+            iterations=10,
+        )
+    )
+    checkpoint = tmp_path / "best.pt"
+    checkpoint.touch()
+    evaluation = storage.create_experiment(
+        ExperimentConfig(
+            action="evaluate",
+            name="evaluate",
+            data=dataset,
+            weights=str(checkpoint),
+        )
+    )
+
+    assert _progress_percent(training, completed_steps=10) == "33%"
+    assert _progress_percent(tuning, completed_steps=3) == "30%"
+    assert _progress_percent(storage.set_status(training.id, "completed"), 10) == "100%"
+    assert _progress_percent(storage.set_status(evaluation.id, "completed"), 1) == "—"
