@@ -85,6 +85,29 @@ def _stop_worker(storage: ExperimentStorage, record: ExperimentRecord) -> Experi
     return storage.set_status(record.id, "stopped")
 
 
+@st.dialog("Stop experiment?")
+def _confirm_stop(storage: ExperimentStorage, record: ExperimentRecord) -> None:
+    st.warning(
+        f"Are you sure you want to stop {record.name}? "
+        "Any progress that has not been saved may be lost."
+    )
+    cancel, confirm = st.columns(2)
+    if cancel.button("Cancel", key=f"cancel-stop-{record.id}", width='stretch'):
+        st.rerun()
+    if confirm.button(
+        "Stop experiment",
+        key=f"confirm-stop-{record.id}",
+        type="primary",
+        width='stretch'
+    ):
+        try:
+            _stop_worker(storage, record)
+            st.success(f"Stopped {record.name}")
+            st.rerun()
+        except Exception as exc:  # noqa: BLE001 - show process errors in the UI
+            st.error(str(exc))
+
+
 def _create_and_start(storage: ExperimentStorage, config: ExperimentConfig) -> ExperimentRecord:
     validate_device_available(config.device)
     record = storage.create_experiment(config)
@@ -195,7 +218,7 @@ def _show_metrics(rows: list[dict[str, Any]]) -> None:
     if not rows:
         st.info("No metrics have been written yet.")
         return
-    st.dataframe(rows, hide_index=True, use_container_width=True)
+    st.dataframe(rows, hide_index=True, width='stretch')
     chart_columns = [
         key
         for key in ("fitness", "map50_95", "map50", "precision", "recall")
@@ -209,13 +232,8 @@ def _experiment_actions(
     storage: ExperimentStorage, record: ExperimentRecord, rows: list[dict[str, Any]]
 ) -> None:
     if record.status in {"starting", "running"}:
-        if st.button("Stop experiment", type="primary"):
-            try:
-                _stop_worker(storage, record)
-                st.success(f"Stopped {record.name}")
-                st.rerun()
-            except Exception as exc:  # noqa: BLE001 - show process errors in the UI
-                st.error(str(exc))
+        if st.button("Stop experiment", type="primary", key=f"open-stop-{record.id}"):
+            _confirm_stop(storage, record)
         return
 
     if record.status != "completed":
@@ -265,13 +283,11 @@ def _experiments_page(storage: ExperimentStorage) -> None:
                 "created": record.created_at,
             }
         )
-    st.dataframe(table, hide_index=True, use_container_width=True)
+    st.dataframe(table, hide_index=True, width='stretch')
 
     labels = {record.id: f"{record.name} · {record.scale} · {record.status}" for record in records}
     selected_id = st.selectbox("Experiment", list(labels), format_func=labels.get)
     record = storage.get(selected_id)
-    if record.status in {"starting", "running"}:
-        record = sync_metrics(storage, record)
     rows = storage.metrics(record.id, _metric_kind(record))
 
     st.subheader(record.name)
