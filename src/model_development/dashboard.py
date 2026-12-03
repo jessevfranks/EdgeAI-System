@@ -111,6 +111,10 @@ def _new_experiment_page(storage: ExperimentStorage) -> None:
             COCO8_YAML if COCO8_YAML.is_file() else PROJECT_ROOT / "data" / "dataset.yaml"
         )
         data = st.text_input("Dataset YAML", value=str(default_data))
+        hyperparameters_path = st.text_input(
+            "Hyperparameters YAML (optional)",
+            help="Use a tuning output such as runs/<experiment>/tune/best_hyperparameters.yaml",
+        )
         left, right = st.columns(2)
         scale = left.selectbox("Model scale", MODEL_SCALES)
         device = right.selectbox(
@@ -143,6 +147,11 @@ def _new_experiment_page(storage: ExperimentStorage) -> None:
             batch=int(batch),
             epochs=int(epochs),
             iterations=int(iterations),
+            hyperparameters=(
+                load_hyperparameters(hyperparameters_path)
+                if hyperparameters_path.strip()
+                else {}
+            ),
         )
         record = _create_and_start(storage, config)
         st.success(f"Started {record.name} ({record.id})")

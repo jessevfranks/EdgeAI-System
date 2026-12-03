@@ -6,6 +6,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 MODEL_SCALES = ("n", "s", "m", "l", "x")
 
 
@@ -32,6 +34,18 @@ def validate_device_available(device: str) -> None:
             f"CUDA device {', '.join(missing)} is unavailable. "
             f"Choose one of: {', '.join(available)}"
         )
+
+
+def load_hyperparameters(path: str | Path) -> dict[str, Any]:
+    yaml_path = Path(path).expanduser().resolve()
+    if not yaml_path.is_file():
+        raise ValueError(f"Hyperparameters file does not exist: {yaml_path}")
+
+    with yaml_path.open(encoding="utf-8") as file:
+        values = yaml.safe_load(file)
+    if not isinstance(values, dict) or not all(isinstance(key, str) for key in values):
+        raise ValueError("Hyperparameters YAML must contain a mapping with string keys")
+    return values
 
 
 @dataclass(slots=True)
