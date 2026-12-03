@@ -55,6 +55,8 @@ def run_worker(database_path: str | Path, experiment_id: str) -> int:
         traceback.print_exc()
         storage.set_status(experiment_id, "failed", str(exc))
         return 1
+    finally:
+        storage.set_worker_pid(experiment_id, None)
 
 
 if __name__ == "__main__":

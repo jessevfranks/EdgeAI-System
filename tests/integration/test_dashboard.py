@@ -10,6 +10,7 @@ from model_development.dashboard import (
     _evaluation_config,
     _promoted_config,
     _start_worker,
+    _stop_worker,
 )
 from model_development.storage import ExperimentStorage
 
@@ -76,3 +77,31 @@ def test_start_worker_creates_log(tmp_path: Path, monkeypatch) -> None:
     assert launched["env"]["PYTHONPATH"].split(os.pathsep)[0] == str(
         Path(__file__).resolve().parents[2] / "src"
     )
+    assert storage.get(record.id).worker_pid == 123
+
+
+def test_stop_worker_terminates_running_process(tmp_path: Path, monkeypatch) -> None:
+    storage = ExperimentStorage(tmp_path / "experiments.sqlite3")
+    record = storage.create_experiment(
+        ExperimentConfig(action="train", name="train", data=str(_dataset(tmp_path)))
+    )
+    storage.set_worker_pid(record.id, 123)
+    storage.set_status(record.id, "running")
+    killed = []
+
+    if os.name == "nt":
+        monkeypatch.setattr(
+            "model_development.dashboard.subprocess.run",
+            lambda command, **kwargs: killed.append(command),
+        )
+    else:
+        monkeypatch.setattr(
+            "model_development.dashboard.os.killpg",
+            lambda pid, sig: killed.append([pid, sig]),
+        )
+
+    stopped = _stop_worker(storage, storage.get(record.id))
+
+    assert killed
+    assert stopped.status == "stopped"
+    assert stopped.worker_pid is None

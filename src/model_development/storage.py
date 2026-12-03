@@ -23,6 +23,7 @@ class ExperimentRecord:
     error: str | None = None
     export_status: str = "not_applicable"
     export_error: str | None = None
+    worker_pid: int | None = None
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> ExperimentRecord:
@@ -35,6 +36,7 @@ class ExperimentRecord:
             error=row["error"],
             export_status=row["export_status"],
             export_error=row["export_error"],
+            worker_pid=row["worker_pid"],
         )
 
     @property
@@ -98,7 +100,8 @@ class ExperimentStorage:
                     created_at TEXT NOT NULL,
                     error TEXT,
                     export_status TEXT NOT NULL DEFAULT 'not_applicable',
-                    export_error TEXT
+                    export_error TEXT,
+                    worker_pid INTEGER
                 )
                 """
             )
@@ -119,6 +122,8 @@ class ExperimentStorage:
                 )
             if "export_error" not in columns:
                 db.execute("ALTER TABLE experiments ADD COLUMN export_error TEXT")
+            if "worker_pid" not in columns:
+                db.execute("ALTER TABLE experiments ADD COLUMN worker_pid INTEGER")
             db.execute(
                 """
                 CREATE TABLE IF NOT EXISTS metrics (
@@ -177,6 +182,14 @@ class ExperimentStorage:
             db.execute(
                 "UPDATE experiments SET status = ?, error = ? WHERE id = ?",
                 (status, error, experiment_id),
+            )
+        return self.get(experiment_id)
+
+    def set_worker_pid(self, experiment_id: str, worker_pid: int | None) -> ExperimentRecord:
+        with self._connect() as db:
+            db.execute(
+                "UPDATE experiments SET worker_pid = ? WHERE id = ?",
+                (worker_pid, experiment_id),
             )
         return self.get(experiment_id)
 

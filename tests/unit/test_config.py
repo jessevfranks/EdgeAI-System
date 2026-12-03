@@ -4,6 +4,7 @@ import pytest
 
 from model_development.config import (
     ExperimentConfig,
+    load_hyperparameters,
     model_checkpoint,
     validate_device_available,
 )
@@ -59,3 +60,27 @@ def test_device_values_and_availability(tmp_path: Path, monkeypatch) -> None:
 def test_evaluation_requires_checkpoint(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="Checkpoint does not exist"):
         ExperimentConfig(action="evaluate", name="test", data=str(_dataset(tmp_path)))
+
+
+def test_load_hyperparameters_yaml(tmp_path: Path) -> None:
+    path = tmp_path / "best_hyperparameters.yaml"
+    path.write_text("lr0: 0.00974\nmomentum: 0.937\n", encoding="utf-8")
+
+    values = load_hyperparameters(path)
+    config = ExperimentConfig(
+        action="train",
+        name="tuned",
+        data=str(_dataset(tmp_path)),
+        hyperparameters=values,
+    )
+
+    assert values == {"lr0": 0.00974, "momentum": 0.937}
+    assert config.yolo_args()["lr0"] == 0.00974
+
+
+def test_load_hyperparameters_rejects_non_mapping_yaml(tmp_path: Path) -> None:
+    path = tmp_path / "hyperparameters.yaml"
+    path.write_text("- lr0\n- momentum\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="must contain a mapping"):
+        load_hyperparameters(path)

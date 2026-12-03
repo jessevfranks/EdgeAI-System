@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +15,7 @@ from model_development.config import (
     MODEL_SCALES,
     ExperimentConfig,
     available_devices,
+    load_hyperparameters,
     validate_device_available,
 )
 from model_development.metrics import sync_metrics
@@ -40,17 +42,47 @@ def _start_worker(storage: ExperimentStorage, record: ExperimentRecord) -> None:
     )
     try:
         with log_path.open("a", encoding="utf-8") as log:
-            subprocess.Popen(
+            launch_options = (
+                {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+                if os.name == "nt"
+                else {"start_new_session": True}
+            )
+            process = subprocess.Popen(
                 command,
                 stdin=subprocess.DEVNULL,
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 cwd=PROJECT_ROOT,
                 env=env,
+                **launch_options,
             )
+        storage.set_worker_pid(record.id, process.pid)
     except OSError as exc:
         storage.set_status(record.id, "failed", str(exc))
         raise
+
+
+def _stop_worker(storage: ExperimentStorage, record: ExperimentRecord) -> ExperimentRecord:
+    if record.status not in {"starting", "running"}:
+        raise ValueError(f"Cannot stop an experiment with status '{record.status}'")
+    if record.worker_pid is None:
+        raise RuntimeError("This experiment has no recorded worker process")
+
+    try:
+        if os.name == "nt":
+            subprocess.run(
+                ["taskkill", "/PID", str(record.worker_pid), "/T", "/F"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+        else:
+            os.killpg(record.worker_pid, signal.SIGTERM)
+    except (ProcessLookupError, subprocess.CalledProcessError) as exc:
+        raise RuntimeError("The experiment process is no longer running") from exc
+
+    storage.set_worker_pid(record.id, None)
+    return storage.set_status(record.id, "stopped")
 
 
 def _create_and_start(storage: ExperimentStorage, config: ExperimentConfig) -> ExperimentRecord:
@@ -176,6 +208,16 @@ def _show_metrics(rows: list[dict[str, Any]]) -> None:
 def _experiment_actions(
     storage: ExperimentStorage, record: ExperimentRecord, rows: list[dict[str, Any]]
 ) -> None:
+    if record.status in {"starting", "running"}:
+        if st.button("Stop experiment", type="primary"):
+            try:
+                _stop_worker(storage, record)
+                st.success(f"Stopped {record.name}")
+                st.rerun()
+            except Exception as exc:  # noqa: BLE001 - show process errors in the UI
+                st.error(str(exc))
+        return
+
     if record.status != "completed":
         return
 
