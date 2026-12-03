@@ -57,8 +57,8 @@ class ExperimentConfig:
     device: str = "cpu"
     imgsz: int = 640
     batch: int = 8
-    epochs: int = 300
-    iterations: int = 10
+    epochs: int = 30
+    iterations: int = 10 # used for hyperparameter tuning, irrelevant for training/evaluation
     split: str = "test"
     weights: str = ""
     hyperparameters: dict[str, Any] = field(default_factory=dict)

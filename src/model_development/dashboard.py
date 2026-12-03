@@ -111,7 +111,7 @@ def _promoted_config(record: ExperimentRecord, trial: dict[str, Any]) -> Experim
         device=source.device,
         imgsz=source.imgsz,
         batch=source.batch,
-        epochs=300,
+        epochs=30,
         hyperparameters=trial.get("hyperparameters", {}),
     )
 
@@ -156,9 +156,9 @@ def _new_experiment_page(storage: ExperimentStorage) -> None:
         )
 
         first, second, third = st.columns(3)
-        imgsz = first.number_input("Image size", min_value=32, value=320)
+        imgsz = first.number_input("Image size", min_value=320, value=640)
         batch = second.number_input("Batch", min_value=1, value=4)
-        default_epochs = 1 if action == "train" else 20
+        default_epochs = 30
         epochs = third.number_input("Epochs", min_value=1, value=default_epochs)
         iterations = 10
         if action == "tune":
