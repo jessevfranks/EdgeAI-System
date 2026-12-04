@@ -144,8 +144,8 @@ def test_progress_uses_percent_for_training_and_tuning(tmp_path: Path) -> None:
             action="tune",
             name="tune",
             data=dataset,
-            epochs=30,
-            iterations=10,
+            epochs=50,
+            iterations=8,
         )
     )
     checkpoint = tmp_path / "best.pt"
@@ -159,7 +159,8 @@ def test_progress_uses_percent_for_training_and_tuning(tmp_path: Path) -> None:
         )
     )
 
-    assert _progress_percent(training, completed_steps=10) == "33%"
-    assert _progress_percent(tuning, completed_steps=3) == "30%"
+    assert _progress_percent(training, completed_steps=10) == "33.33%"
+    assert _progress_percent(tuning, completed_steps=3) == "37.5%"
+    assert _progress_percent(tuning, completed_steps=0, active_epochs=25) == "6.25%"
     assert _progress_percent(storage.set_status(training.id, "completed"), 10) == "100%"
     assert _progress_percent(storage.set_status(evaluation.id, "completed"), 1) == "—"

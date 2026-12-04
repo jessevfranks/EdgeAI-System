@@ -82,6 +82,19 @@ def newest(root: Path, filename: str) -> Path | None:
     return max(matches, key=lambda path: path.stat().st_mtime) if matches else None
 
 
+def current_tuning_epochs(record: ExperimentRecord) -> int:
+    """Count completed epochs in the active, unfinished tuning iteration."""
+    root = Path(record.run_dir)
+    results_path = newest(root, "results.csv")
+    if results_path is None:
+        return 0
+
+    tune_path = newest(root, "tune_results.ndjson")
+    if tune_path and results_path.stat().st_mtime_ns <= tune_path.stat().st_mtime_ns:
+        return 0
+    return min(len(read_results_csv(results_path)), int(record.config["epochs"]))
+
+
 def sync_metrics(storage: ExperimentStorage, record: ExperimentRecord) -> ExperimentRecord:
     """Idempotently copy completed rows from Ultralytics files into SQLite."""
     root = Path(record.run_dir)

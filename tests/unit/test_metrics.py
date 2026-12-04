@@ -2,7 +2,14 @@ from pathlib import Path
 
 import pytest
 
-from model_development.metrics import normalize_metrics, read_results_csv, read_tune_ndjson
+from model_development.metrics import (
+    current_tuning_epochs,
+    normalize_metrics,
+    read_results_csv,
+    read_tune_ndjson,
+)
+from model_development.config import ExperimentConfig
+from model_development.storage import ExperimentStorage
 
 
 def test_normalize_detection_metrics_and_fitness() -> None:
@@ -41,3 +48,29 @@ def test_ndjson_skips_partial_line_and_keeps_complete_trials(tmp_path: Path) -> 
     assert len(trials) == 1
     assert trials[0]["fitness"] == 0.4
     assert trials[0]["map50_95"] == 0.4
+
+
+def test_current_tuning_epochs_only_counts_an_unfinished_iteration(tmp_path: Path) -> None:
+    dataset = tmp_path / "dataset.yaml"
+    dataset.write_text("train: train\nval: val\nnames: [target]\n", encoding="utf-8")
+    storage = ExperimentStorage(tmp_path / "experiments.sqlite3")
+    record = storage.create_experiment(
+        ExperimentConfig(
+            action="tune", name="tune", data=str(dataset), epochs=50, iterations=8
+        )
+    )
+    results = Path(record.run_dir) / "multitrain" / "results.csv"
+    results.parent.mkdir()
+    results.write_text(
+        "epoch,fitness\n" + "".join(f"{epoch},0.5\n" for epoch in range(1, 26)),
+        encoding="utf-8",
+    )
+
+    assert current_tuning_epochs(record) == 25
+
+    tune_results = Path(record.run_dir) / "tune" / "tune_results.ndjson"
+    tune_results.parent.mkdir()
+    tune_results.write_text('{"iteration": 1}\n', encoding="utf-8")
+    tune_results.touch()
+
+    assert current_tuning_epochs(record) == 0

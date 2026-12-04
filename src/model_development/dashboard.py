@@ -18,7 +18,7 @@ from model_development.config import (
     load_hyperparameters,
     validate_device_available,
 )
-from model_development.metrics import sync_metrics
+from model_development.metrics import current_tuning_epochs, sync_metrics
 from model_development.storage import ExperimentRecord, ExperimentStorage
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -124,7 +124,9 @@ def _best_fitness(rows: list[dict[str, Any]]) -> float | None:
     return max(scores) if scores else None
 
 
-def _progress_percent(record: ExperimentRecord, completed_steps: int) -> str:
+def _progress_percent(
+    record: ExperimentRecord, completed_steps: int, active_epochs: int = 0
+) -> str:
     if record.action not in {"train", "tune"}:
         return "—"
     if record.status == "completed":
@@ -133,9 +135,10 @@ def _progress_percent(record: ExperimentRecord, completed_steps: int) -> str:
         completed_work = completed_steps
         total_work = record.config["epochs"]
     else:
-        completed_work = completed_steps * record.config["epochs"]
+        completed_work = completed_steps * record.config["epochs"] + active_epochs
         total_work = record.config["epochs"] * record.config["iterations"]
-    return f"{min(completed_work / total_work, 1):.0%}"
+    percentage = min(100 * completed_work / total_work, 100)
+    return f"{percentage:.2f}".rstrip("0").rstrip(".") + "%"
 
 
 def _promoted_config(record: ExperimentRecord, trial: dict[str, Any]) -> ExperimentConfig:
@@ -286,6 +289,11 @@ def _experiments_page(storage: ExperimentStorage) -> None:
         if record.status in {"starting", "running"}:
             record = sync_metrics(storage, record)
         rows = storage.metrics(record.id, _metric_kind(record))
+        active_epochs = (
+            current_tuning_epochs(record)
+            if record.action == "tune" and record.status != "completed"
+            else 0
+        )
         table.append(
             {
                 "name": record.name,
@@ -294,7 +302,7 @@ def _experiments_page(storage: ExperimentStorage) -> None:
                 "status": record.status,
                 "export": record.export_status,
                 "device": record.device,
-                "progress": _progress_percent(record, len(rows)),
+                "progress": _progress_percent(record, len(rows), active_epochs),
                 "best fitness": _best_fitness(rows),
                 "created": record.created_at,
             }
