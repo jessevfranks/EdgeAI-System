@@ -54,6 +54,7 @@ class ExperimentConfig:
     action: str
     name: str
     data: str
+    description: str = ""
     scale: str = "n"
     device: str = "cpu"
     imgsz: int = 640
@@ -69,6 +70,7 @@ class ExperimentConfig:
             raise ValueError(f"Unknown experiment action: {self.action}")
         if not self.name.strip():
             raise ValueError("Experiment name cannot be empty")
+        self.description = self.description.strip()
         model_checkpoint(self.scale)
         self.device = self.device.strip().lower()
         if self.device != "cpu" and not all(

@@ -145,6 +145,10 @@ class ExperimentStorage:
         experiment_id = uuid.uuid4().hex[:12]
         run_dir = self.path.parent / experiment_id
         run_dir.mkdir(parents=True, exist_ok=True)
+        if config.action in {"train", "tune"}:
+            (run_dir / "description.txt").write_text(
+                f"{config.name} - {config.description}", encoding="utf-8"
+            )
         with self._connect() as db:
             db.execute(
                 """INSERT INTO experiments

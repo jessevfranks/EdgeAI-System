@@ -147,6 +147,7 @@ def _promoted_config(record: ExperimentRecord, trial: dict[str, Any]) -> Experim
         action="train",
         name=f"{source.name} final",
         data=source.data,
+        description=source.description,
         scale=source.scale,
         device=source.device,
         imgsz=source.imgsz,
@@ -179,6 +180,9 @@ def _new_experiment_page(storage: ExperimentStorage) -> None:
 
     with st.form("new-experiment"):
         name = st.text_input("Experiment name", value=f"YOLOv8n {action}")
+        description = st.text_input(
+            "Description", placeholder="What is this experiment testing?"
+        )
         default_data = (
             COCO8_YAML if COCO8_YAML.is_file() else PROJECT_ROOT / "data" / "dataset.yaml"
         )
@@ -213,6 +217,7 @@ def _new_experiment_page(storage: ExperimentStorage) -> None:
             action=action,
             name=name,
             data=str(Path(data).expanduser().resolve()),
+            description=description,
             scale=scale,
             device=device,
             imgsz=int(imgsz),

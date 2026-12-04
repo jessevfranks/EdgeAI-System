@@ -28,9 +28,16 @@ def test_invalid_scale_is_rejected() -> None:
 
 
 def test_config_round_trip(tmp_path: Path) -> None:
-    config = ExperimentConfig(action="tune", name="test", data=str(_dataset(tmp_path)), scale="s")
+    config = ExperimentConfig(
+        action="tune",
+        name="test",
+        data=str(_dataset(tmp_path)),
+        description="  compare longer tuning  ",
+        scale="s",
+    )
     restored = ExperimentConfig.from_dict(config.to_dict())
     assert restored == config
+    assert restored.description == "compare longer tuning"
 
 
 def test_missing_dataset_is_rejected(tmp_path: Path) -> None:

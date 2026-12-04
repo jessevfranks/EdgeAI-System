@@ -28,6 +28,7 @@ def test_dashboard_pages_render() -> None:
     app = AppTest.from_file(str(dashboard)).run(timeout=20)
     assert not app.exception
     assert app.title[0].value == "EdgeAI YOLOv8 Experiments"
+    assert any(widget.label == "Description" for widget in app.text_input)
     app.sidebar.radio[0].set_value("Experiments")
     app.run(timeout=20)
     assert not app.exception

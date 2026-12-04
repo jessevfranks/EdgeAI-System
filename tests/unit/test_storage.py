@@ -2,14 +2,23 @@ import json
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from model_development.config import ExperimentConfig
 from model_development.storage import ExperimentStorage
 
 
-def _config(tmp_path: Path, action: str = "train") -> ExperimentConfig:
+def _config(
+    tmp_path: Path,
+    action: str = "train",
+    name: str = "run",
+    description: str = "",
+) -> ExperimentConfig:
     dataset = tmp_path / "dataset.yaml"
     dataset.write_text("train: train\nval: val\nnames: [target]\n", encoding="utf-8")
-    return ExperimentConfig(action=action, name="run", data=str(dataset))
+    return ExperimentConfig(
+        action=action, name=name, data=str(dataset), description=description
+    )
 
 
 def test_create_list_and_update_status(tmp_path: Path) -> None:
@@ -30,6 +39,23 @@ def test_metric_upserts_are_idempotent(tmp_path: Path) -> None:
     storage.save_metric(record.id, "epoch", 1, {"map50_95": 0.4})
     storage.save_metric(record.id, "epoch", 1, {"map50_95": 0.5})
     assert storage.metrics(record.id, "epoch") == [{"step": 1, "map50_95": 0.5}]
+
+
+@pytest.mark.parametrize("action", ["train", "tune"])
+def test_train_and_tune_runs_include_description_file(tmp_path: Path, action: str) -> None:
+    storage = ExperimentStorage(tmp_path / "experiments.sqlite3")
+    config = _config(
+        tmp_path,
+        action,
+        name="Alfalfa Detection YOLOv8n Tune v3",
+        description="Higher epoch experiment",
+    )
+
+    record = storage.create_experiment(config)
+
+    assert (Path(record.run_dir) / "description.txt").read_text(encoding="utf-8") == (
+        "Alfalfa Detection YOLOv8n Tune v3 - Higher epoch experiment"
+    )
 
 
 def test_best_checkpoint_finds_existing_run_weights(tmp_path: Path) -> None:
