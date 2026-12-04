@@ -9,12 +9,13 @@ from typing import Any
 import yaml
 
 MODEL_SCALES = ("n", "s", "m", "l", "x")
+MODEL_WEIGHTS_DIR = Path(__file__).resolve().parents[2] / "weights"
 
 
 def model_checkpoint(scale: str) -> str:
     if scale not in MODEL_SCALES:
         raise ValueError(f"Unknown model scale: {scale}")
-    return f"yolov8{scale}.pt"
+    return str(MODEL_WEIGHTS_DIR / f"yolov8{scale}.pt")
 
 
 def available_devices() -> list[str]:

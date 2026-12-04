@@ -18,7 +18,8 @@ def _dataset(tmp_path: Path) -> Path:
 
 @pytest.mark.parametrize("scale", ["n", "s", "m", "l", "x"])
 def test_model_checkpoint(scale: str) -> None:
-    assert model_checkpoint(scale) == f"yolov8{scale}.pt"
+    expected = Path(__file__).resolve().parents[2] / "weights" / f"yolov8{scale}.pt"
+    assert model_checkpoint(scale) == str(expected)
 
 
 def test_invalid_scale_is_rejected() -> None:

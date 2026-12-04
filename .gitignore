@@ -221,6 +221,7 @@ __marimo__/
 /data/
 /runs/
 /artifacts/
+/weights/
 .codex/
 
 # Codex local agent workspace
