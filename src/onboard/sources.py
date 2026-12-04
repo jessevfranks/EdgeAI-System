@@ -28,7 +28,7 @@ class StreamFrame:
 
 
 class PacedImageDirectory:
-    """Yield each supported image in a directory once at a fixed rate."""
+    """Yield each supported image once, with negative FPS disabling pacing."""
 
     def __init__(self, directory: str | Path, fps: float) -> None:
         self.directory = Path(directory).expanduser().resolve()
@@ -36,8 +36,8 @@ class PacedImageDirectory:
             raise FileNotFoundError(f"Image directory does not exist: {self.directory}")
         if not self.directory.is_dir():
             raise ValueError(f"Image source must be a directory: {self.directory}")
-        if fps <= 0:
-            raise ValueError("FPS must be greater than zero")
+        if fps == 0:
+            raise ValueError("FPS must be non-zero")
 
         self.fps = float(fps)
         self.image_paths = tuple(
@@ -50,7 +50,7 @@ class PacedImageDirectory:
 
     def __iter__(self) -> Iterator[StreamFrame]:
         started_at = time.monotonic()
-        interval = 1.0 / self.fps
+        interval = 1.0 / self.fps if self.fps > 0 else None
 
         for index, path in enumerate(self.image_paths):
             try:
@@ -59,9 +59,10 @@ class PacedImageDirectory:
             except (OSError, UnidentifiedImageError) as error:
                 raise ValueError(f"Could not read image: {path}") from error
 
-            delay = started_at + index * interval - time.monotonic()
-            if delay > 0:
-                time.sleep(delay)
+            if interval is not None:
+                delay = started_at + index * interval - time.monotonic()
+                if delay > 0:
+                    time.sleep(delay)
 
             yield StreamFrame(
                 image=loaded_image,

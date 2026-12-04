@@ -9,6 +9,7 @@ def test_test_images_command_runs_directory_source(monkeypatch, tmp_path: Path, 
     events: list[object] = []
     config = SimpleNamespace(
         model="model.pt",
+        input_directory=tmp_path,
         storage_root="data/onboard",
         device="cpu",
         imgsz=320,
@@ -43,9 +44,7 @@ def test_test_images_command_runs_directory_source(monkeypatch, tmp_path: Path, 
     monkeypatch.setattr(onboard, "OnboardOrchestrator", FakeOrchestrator)
     config_path = tmp_path / "settings.yaml"
 
-    exit_code = run_onboard.main(
-        ["test-images", str(tmp_path), "--config", str(config_path)]
-    )
+    exit_code = run_onboard.main(["test-images", "--config", str(config_path)])
 
     assert exit_code == 0
     assert events[:3] == [
@@ -71,6 +70,7 @@ def test_test_images_command_treats_keyboard_interrupt_as_clean_stop(
 ) -> None:
     config = SimpleNamespace(
         model="model.pt",
+        input_directory=tmp_path,
         storage_root="data/onboard",
         device="cpu",
         imgsz=320,
@@ -95,7 +95,7 @@ def test_test_images_command_treats_keyboard_interrupt_as_clean_stop(
 
     monkeypatch.setattr(onboard, "OnboardOrchestrator", InterruptedOrchestrator)
 
-    exit_code = run_onboard.main(["test-images", str(tmp_path)])
+    exit_code = run_onboard.main(["test-images"])
 
     assert exit_code == 0
     assert capsys.readouterr().out == "Stopped.\n"

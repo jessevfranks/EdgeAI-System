@@ -155,22 +155,20 @@ result = OnboardOrchestrator(
 
 ### Testing the onboard pipeline with images
 
-For the included example, set `model`, `device`, `imgsz`, `confidence`, `iou`,
-`storage_root`, and `fps` in `configs/testing.yaml`. Its checked-in `model`
-value contains a machine-specific experiment ID, so replace it with an existing
-local checkpoint before running the command:
+For the included example, set `model`, `input_directory`, `device`, `imgsz`,
+`confidence`, `iou`, `storage_root`, and `fps` in `configs/testing.yaml`. Its
+checked-in `model` value contains a machine-specific experiment ID, so replace
+it with an existing local checkpoint before running the command:
 
 ```powershell
-python scripts/run_onboard.py test-images data/testing/potted_plants/input `
-    --config configs/testing.yaml
+python scripts/run_onboard.py test-images --config configs/testing.yaml
 ```
 
 To also save a visual VARI heatmap over each annotated detection image, add
 `--vari-overlay`:
 
 ```powershell
-python scripts/run_onboard.py test-images data/testing/potted_plants/input `
-    --config configs/testing.yaml --vari-overlay
+python scripts/run_onboard.py test-images --config configs/testing.yaml --vari-overlay
 ```
 
 The overlays are written to `<storage_root>/vari_overlays/`. Red represents low
@@ -180,10 +178,11 @@ unchanged.
 The runner examines only the top level of the directory. It processes PNG,
 JPEG, AVIF, and WebP files once in the order returned by the operating system,
 without sorting them. Other files are ignored. The first image is
-processed immediately; later images are introduced at the configured FPS. Time
-spent running the pipeline counts toward that interval, so the runner sleeps
-only when it is ahead of schedule. It exits after all selected images finish,
-or cleanly when interrupted with Ctrl+C.
+processed immediately; later images are introduced at the configured FPS. A
+negative FPS disables pacing, while zero is invalid. Time spent running the
+pipeline counts toward a positive FPS interval, so the runner sleeps only when
+it is ahead of schedule. It exits after all selected images finish, or cleanly
+when interrupted with Ctrl+C.
 
 Each image passes through acquisition, processing, inference, and VARI using
 the same `storage_root`. The command prints frame completion and detection

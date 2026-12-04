@@ -15,7 +15,6 @@ def parse_args(arguments: list[str] | None = None) -> argparse.Namespace:
         "test-images",
         help="process each supported image in a directory once",
     )
-    test_images.add_argument("directory", type=Path)
     test_images.add_argument("--config", type=Path, default=Path("configs/onboard.yaml"))
     return parser.parse_args(arguments)
 
@@ -30,7 +29,7 @@ def main(arguments: list[str] | None = None) -> int:
     args = parse_args(arguments)
     try:
         config = OnboardConfig.from_yaml(args.config)
-        source = PacedImageDirectory(args.directory, config.fps)
+        source = PacedImageDirectory(config.input_directory, config.fps)
         orchestrator = OnboardOrchestrator(
             model_path=config.model,
             storage_root=config.storage_root,

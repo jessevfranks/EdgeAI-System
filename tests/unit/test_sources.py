@@ -66,6 +66,18 @@ def test_directory_source_does_not_sleep_when_pipeline_is_behind(
     assert sleeps == []
 
 
+def test_directory_source_does_not_sleep_for_negative_fps(
+    monkeypatch, tmp_path: Path
+) -> None:
+    _image(tmp_path / "one.png", "red")
+    sleeps: list[float] = []
+    monkeypatch.setattr(sources_module.time, "sleep", sleeps.append)
+
+    list(PacedImageDirectory(tmp_path, fps=-1))
+
+    assert sleeps == []
+
+
 def test_directory_source_reports_corrupt_image(monkeypatch, tmp_path: Path) -> None:
     corrupt = tmp_path / "broken.png"
     corrupt.write_text("broken", encoding="utf-8")
@@ -83,7 +95,7 @@ def test_directory_source_rejects_invalid_inputs(tmp_path: Path) -> None:
     _image(image, "red")
     with pytest.raises(ValueError, match="must be a directory"):
         PacedImageDirectory(image, fps=1)
-    with pytest.raises(ValueError, match="greater than zero"):
+    with pytest.raises(ValueError, match="non-zero"):
         PacedImageDirectory(tmp_path, fps=0)
 
     image.unlink()

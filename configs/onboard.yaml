@@ -1,4 +1,3 @@
-# Reserved for the onboard RGB inference pipeline.
 model: artifacts/<experiment-id>/train/weights/best.engine
 input_directory: data/onboard/input
 device: "0"

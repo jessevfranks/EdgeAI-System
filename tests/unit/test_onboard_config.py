@@ -10,6 +10,7 @@ def _write_config(path: Path, fps: str = "3") -> None:
         "\n".join(
             (
                 "model: model.pt",
+                "input_directory: data/testing/input",
                 'device: "cpu"',
                 "imgsz: 640",
                 "confidence: 0.25",
@@ -30,6 +31,7 @@ def test_onboard_config_loads_yaml(tmp_path: Path) -> None:
 
     assert config == OnboardConfig(
         model="model.pt",
+        input_directory="data/testing/input",
         device="cpu",
         imgsz=640,
         confidence=0.25,
@@ -54,9 +56,12 @@ def test_onboard_config_rejects_missing_or_invalid_yaml(tmp_path: Path) -> None:
         OnboardConfig.from_yaml(malformed)
 
 
-def test_onboard_config_requires_positive_fps(tmp_path: Path) -> None:
+def test_onboard_config_requires_nonzero_fps(tmp_path: Path) -> None:
     path = tmp_path / "onboard.yaml"
     _write_config(path, fps="0")
 
-    with pytest.raises(ValueError, match="greater than zero"):
+    with pytest.raises(ValueError, match="non-zero"):
         OnboardConfig.from_yaml(path)
+
+    _write_config(path, fps="-1")
+    assert OnboardConfig.from_yaml(path).fps == -1

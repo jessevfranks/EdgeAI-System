@@ -11,6 +11,7 @@ import yaml
 @dataclass(frozen=True, slots=True)
 class OnboardConfig:
     model: str
+    input_directory: str
     device: str
     imgsz: int
     confidence: float
@@ -19,8 +20,8 @@ class OnboardConfig:
     fps: float
 
     def __post_init__(self) -> None:
-        if self.fps <= 0:
-            raise ValueError("FPS must be greater than zero")
+        if self.fps == 0:
+            raise ValueError("FPS must be non-zero")
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> OnboardConfig:
