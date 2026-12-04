@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -12,6 +14,8 @@ from ultralytics import YOLO
 
 from .acquisition import FrameMetadata
 from .processing import ProcessedFrame
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +91,8 @@ class InferencePipeline:
                 f"Processed image does not exist: {frame.processed_path}"
             )
 
+        predict_started_at = time.perf_counter()
+
         results = self.model.predict(
             source=str(frame.processed_path),
             device=self.device,
@@ -95,6 +101,11 @@ class InferencePipeline:
             iou=self.iou,
             verbose=False,
             save=False,
+        )
+        
+        logger.info(
+            "model.predict took %.6f seconds",
+            time.perf_counter() - predict_started_at,
         )
         if len(results) != 1:
             raise RuntimeError("Expected one inference result for one processed frame")

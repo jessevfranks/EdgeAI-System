@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+import onboard.inference as inference_module
 from onboard import Detection, ImageAcquirer, ImagePipeline, InferencePipeline
 
 
@@ -171,6 +172,25 @@ def test_infer_returns_and_stores_all_detections(monkeypatch, tmp_path: Path) ->
             },
         ],
     }
+
+
+def test_infer_logs_only_model_predict_duration(
+    monkeypatch, tmp_path: Path, caplog
+) -> None:
+    frame = processed_frame(tmp_path)
+    engine_path = tmp_path / "model.engine"
+    engine_path.touch()
+    install_fake_model(monkeypatch, FakeResult(None))
+    pipeline = InferencePipeline(engine_path, storage_root=tmp_path / "onboard")
+    clock_values = iter((1.0, 1.123456))
+    monkeypatch.setattr(
+        inference_module.time, "perf_counter", lambda: next(clock_values)
+    )
+
+    with caplog.at_level("INFO", logger=inference_module.__name__):
+        pipeline.infer(frame)
+
+    assert "model.predict took 0.123456 seconds" in caplog.text
 
 
 @pytest.mark.parametrize("boxes", [None, FakeBoxes([], [], [])])

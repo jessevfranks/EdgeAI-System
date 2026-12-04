@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import sys
 from pathlib import Path
@@ -27,6 +28,7 @@ def main(arguments: list[str] | None = None) -> int:
     from onboard import OnboardConfig, OnboardOrchestrator, PacedImageDirectory
 
     args = parse_args(arguments)
+    logging.basicConfig(level=logging.INFO)
     try:
         config = OnboardConfig.from_yaml(args.config)
         source = PacedImageDirectory(config.input_directory, config.fps)
