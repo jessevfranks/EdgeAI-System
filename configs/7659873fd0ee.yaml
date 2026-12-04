@@ -1,0 +1,9 @@
+# test for experiment 7659873fd0ee, baseline nano with augmentation but no tuning
+model: artifacts/7659873fd0ee/train/weights/best.pt
+input_directory: data/testing/alfalfa_detections/input
+device: "cpu"
+imgsz: 640
+confidence: 0.25
+iou: 0.7
+storage_root: data/testing/alfalfa_detections
+fps: -1 # unrestricted

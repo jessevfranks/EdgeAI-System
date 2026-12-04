@@ -1,8 +1,9 @@
 # Reserved for the onboard RGB inference pipeline.
 model: artifacts/c5f10924e4a7/train/weights/best.pt
+input_directory: data/testing/potted_plants_v1/input
 device: "cpu"
 imgsz: 640
 confidence: 0.25
 iou: 0.7
-storage_root: data/testing/potted_plants
+storage_root: data/testing/potted_plants_v1
 fps: 3
