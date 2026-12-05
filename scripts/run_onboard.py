@@ -17,6 +17,11 @@ def parse_args(arguments: list[str] | None = None) -> argparse.Namespace:
         help="process each supported image in a directory once",
     )
     test_images.add_argument("--config", type=Path, default=Path("configs/onboard.yaml"))
+    test_images.add_argument(
+        "--synchronous",
+        action="store_true",
+        help="disable stage threads for baseline comparisons",
+    )
     return parser.parse_args(arguments)
 
 
@@ -40,7 +45,7 @@ def main(arguments: list[str] | None = None) -> int:
             confidence=config.confidence,
             iou=config.iou,
         )
-        for result in orchestrator.run_stream(source):
+        for result in orchestrator.run_stream(source, threaded=not args.synchronous):
             frame_id = result.acquired_frame.metadata.frame_id
             detections = len(result.inference_result.detections)
             print(f"Processed frame {frame_id}: {detections} detections")

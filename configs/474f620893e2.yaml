@@ -1,9 +1,9 @@
 # test for experiment 474f620893e2, correlates to Alfalfa Detection YOLOv8n Train v5
 model: artifacts/474f620893e2/train/weights/best.pt
-input_directory: data/testing/alfalfa_detections_474f620893e2/input
+input_directory: data/testing/alfalfa_detections_474f620893e2_async/input
 device: "cpu"
 imgsz: 640
 confidence: 0.5
 iou: 0.7
-storage_root: data/testing/alfalfa_detections_474f620893e2
+storage_root: data/testing/alfalfa_detections_474f620893e2_async
 fps: -1 # unrestricted

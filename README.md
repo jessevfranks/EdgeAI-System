@@ -164,6 +164,18 @@ it with an existing local checkpoint before running the command:
 python scripts/run_onboard.py test-images --config configs/testing.yaml
 ```
 
+Stream processing uses one thread each for acquisition, image processing,
+inference, and VARI. Frames remain ordered, while different frames can occupy
+different stages at the same time. To compare this with the original
+synchronous pipeline, run:
+
+```powershell
+python scripts/run_onboard.py test-images --config configs/testing.yaml --synchronous
+```
+
+Use a negative `fps` value for unrestricted throughput measurements. The final
+log reports total time, average stage times, and effective throughput.
+
 To also save a visual VARI heatmap over each annotated detection image, add
 `--vari-overlay`:
 
