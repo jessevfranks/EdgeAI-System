@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import Event, current_thread
 
 import pytest
 from PIL import Image
@@ -114,7 +115,9 @@ def test_orchestrator_stops_when_a_stage_fails(monkeypatch, tmp_path: Path):
     assert not any(event[0] == "compute" for event in events)
 
 
-def test_orchestrator_runs_stream_frames_in_order(monkeypatch, tmp_path: Path):
+def test_orchestrator_runs_stream_synchronously_when_requested(
+    monkeypatch, tmp_path: Path
+):
     events: list[object] = []
     outputs = (object(), object(), object(), object())
     install_fake_stages(monkeypatch, events, outputs)
@@ -128,14 +131,111 @@ def test_orchestrator_runs_stream_frames_in_order(monkeypatch, tmp_path: Path):
         StreamFrame(second, second_time, tmp_path / "second.png"),
     )
 
-    results = list(orchestrator.run_stream(frames))
+    results = list(orchestrator.run_stream(frames, threaded=False))
 
     assert results == [OrchestrationResult(*outputs), OrchestrationResult(*outputs)]
-    acquire_events = [event for event in events if event[0] == "acquire"]
-    assert acquire_events == [
+    assert events[-8:] == [
         ("acquire", first, first_time),
+        ("process", outputs[0]),
+        ("infer", outputs[1]),
+        ("compute", outputs[2]),
         ("acquire", second, second_time),
+        ("process", outputs[0]),
+        ("infer", outputs[1]),
+        ("compute", outputs[2]),
     ]
+
+
+def test_threaded_stream_overlaps_frames_with_one_worker_per_stage(
+    monkeypatch, tmp_path: Path
+):
+    second_acquired = Event()
+    stage_threads: dict[str, set[str]] = {
+        "acquire": set(),
+        "process": set(),
+        "infer": set(),
+        "vari": set(),
+    }
+
+    class FakeAcquirer:
+        def __init__(self, storage_root):
+            pass
+
+        def acquire(self, image, captured_at):
+            stage_threads["acquire"].add(current_thread().name)
+            value = image.getpixel((0, 0))
+            if value == (0, 0, 255):
+                second_acquired.set()
+            return value
+
+    class FakeProcessor:
+        def __init__(self, processors=(), storage_root="data/onboard"):
+            pass
+
+        def process(self, frame):
+            stage_threads["process"].add(current_thread().name)
+            if frame == (255, 0, 0):
+                assert second_acquired.wait(timeout=1)
+            return ("processed", frame)
+
+    class FakeInference:
+        def __init__(self, **settings):
+            pass
+
+        def infer(self, frame):
+            stage_threads["infer"].add(current_thread().name)
+            return ("inferred", frame)
+
+    class FakeVari:
+        def __init__(self, storage_root):
+            pass
+
+        def compute(self, result):
+            stage_threads["vari"].add(current_thread().name)
+            return ("vari", result)
+
+    monkeypatch.setattr(orchestrator_module, "ImageAcquirer", FakeAcquirer)
+    monkeypatch.setattr(orchestrator_module, "ImagePipeline", FakeProcessor)
+    monkeypatch.setattr(orchestrator_module, "InferencePipeline", FakeInference)
+    monkeypatch.setattr(orchestrator_module, "VariCalculator", FakeVari)
+    orchestrator = OnboardOrchestrator(tmp_path / "model.engine", tmp_path)
+    frames = (
+        StreamFrame(Image.new("RGB", (1, 1), "red"), datetime.now(UTC), tmp_path / "1.png"),
+        StreamFrame(Image.new("RGB", (1, 1), "blue"), datetime.now(UTC), tmp_path / "2.png"),
+    )
+
+    results = list(orchestrator.run_stream(frames))
+
+    assert [result.acquired_frame for result in results] == [
+        (255, 0, 0),
+        (0, 0, 255),
+    ]
+    assert stage_threads == {
+        "acquire": {"onboard-acquisition"},
+        "process": {"onboard-processing"},
+        "infer": {"onboard-inference"},
+        "vari": {"onboard-vari"},
+    }
+
+
+def test_threaded_stream_propagates_stage_failure_and_stops_workers(
+    monkeypatch, tmp_path: Path
+):
+    events: list[object] = []
+    outputs = (object(), object(), object(), object())
+    install_fake_stages(monkeypatch, events, outputs)
+    orchestrator = OnboardOrchestrator(tmp_path / "model.engine", tmp_path)
+
+    def fail(frame):
+        raise RuntimeError("inference failed")
+
+    orchestrator.inference.infer = fail
+    frame = StreamFrame(Image.new("RGB", (1, 1)), datetime.now(UTC), tmp_path / "1.png")
+
+    with pytest.raises(RuntimeError, match="inference failed"):
+        list(orchestrator.run_stream((frame,)))
+
+    assert not any(event[0] == "compute" for event in events)
 
 
 def test_orchestrator_logs_run_and_average_stage_timings(
@@ -167,8 +267,9 @@ def test_orchestrator_logs_run_and_average_stage_timings(
 
 
 def test_orchestrator_logs_empty_run_without_per_image_averages(
-    tmp_path: Path, caplog
+    monkeypatch, tmp_path: Path, caplog
 ):
+    install_fake_stages(monkeypatch, [], (object(), object(), object(), object()))
     orchestrator = OnboardOrchestrator(tmp_path / "model.engine", tmp_path)
 
     with caplog.at_level("INFO", logger=orchestrator_module.__name__):

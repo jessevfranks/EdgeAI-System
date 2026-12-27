@@ -1,11 +1,23 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 import onboard
 from scripts import run_onboard
 
 
-def test_test_images_command_runs_directory_source(monkeypatch, tmp_path: Path, capsys) -> None:
+@pytest.mark.parametrize(
+    ("extra_arguments", "expected_threaded"),
+    [([], True), (["--synchronous"], False)],
+)
+def test_test_images_command_runs_directory_source(
+    monkeypatch,
+    tmp_path: Path,
+    capsys,
+    extra_arguments: list[str],
+    expected_threaded: bool,
+) -> None:
     events: list[object] = []
     config = SimpleNamespace(
         model="model.pt",
@@ -32,8 +44,8 @@ def test_test_images_command_runs_directory_source(monkeypatch, tmp_path: Path, 
         def __init__(self, **settings):
             events.append(("orchestrator", settings))
 
-        def run_stream(self, source):
-            events.append(("run_stream", source))
+        def run_stream(self, source, *, threaded=True):
+            events.append(("run_stream", source, threaded))
             yield SimpleNamespace(
                 acquired_frame=SimpleNamespace(metadata=SimpleNamespace(frame_id=7)),
                 inference_result=SimpleNamespace(detections=(object(), object())),
@@ -44,7 +56,9 @@ def test_test_images_command_runs_directory_source(monkeypatch, tmp_path: Path, 
     monkeypatch.setattr(onboard, "OnboardOrchestrator", FakeOrchestrator)
     config_path = tmp_path / "settings.yaml"
 
-    exit_code = run_onboard.main(["test-images", "--config", str(config_path)])
+    exit_code = run_onboard.main(
+        ["test-images", "--config", str(config_path), *extra_arguments]
+    )
 
     assert exit_code == 0
     assert events[:3] == [
@@ -62,6 +76,8 @@ def test_test_images_command_runs_directory_source(monkeypatch, tmp_path: Path, 
             },
         ),
     ]
+    assert events[3][0] == "run_stream"
+    assert events[3][2] is expected_threaded
     assert capsys.readouterr().out == "Processed frame 7: 2 detections\n"
 
 
@@ -90,7 +106,7 @@ def test_test_images_command_treats_keyboard_interrupt_as_clean_stop(
         def __init__(self, **settings):
             pass
 
-        def run_stream(self, source):
+        def run_stream(self, source, *, threaded=True):
             raise KeyboardInterrupt
 
     monkeypatch.setattr(onboard, "OnboardOrchestrator", InterruptedOrchestrator)
