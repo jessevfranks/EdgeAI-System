@@ -1,4 +1,4 @@
-"""Small Streamlit UI for YOLOv8 experiments."""
+"""Small Streamlit UI for YOLO experiments."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from typing import Any
 import streamlit as st
 
 from model_development.config import (
+    MODEL_FAMILIES,
     MODEL_SCALES,
     ExperimentConfig,
     available_devices,
@@ -148,11 +149,12 @@ def _promoted_config(record: ExperimentRecord, trial: dict[str, Any]) -> Experim
         name=f"{source.name} final",
         data=source.data,
         description=source.description,
+        model=source.model,
         scale=source.scale,
         device=source.device,
         imgsz=source.imgsz,
         batch=source.batch,
-        epochs=30,
+        epochs=300,
         hyperparameters=trial.get("hyperparameters", {}),
     )
 
@@ -165,6 +167,7 @@ def _evaluation_config(
         action="evaluate",
         name=f"{source.name} {split}",
         data=source.data,
+        model=source.model,
         scale=source.scale,
         device=source.device,
         imgsz=source.imgsz,
@@ -177,9 +180,10 @@ def _evaluation_config(
 def _new_experiment_page(storage: ExperimentStorage) -> None:
     st.header("New experiment")
     action = st.radio("Experiment type", ["train", "tune"], horizontal=True)
+    model = st.selectbox("Model", MODEL_FAMILIES, format_func=MODEL_FAMILIES.get)
 
     with st.form("new-experiment"):
-        name = st.text_input("Experiment name", value=f"YOLOv8n {action}")
+        name = st.text_input("Experiment name", value=f"YOLO {action}")
         description = st.text_input(
             "Description", placeholder="What is this experiment testing?"
         )
@@ -218,6 +222,7 @@ def _new_experiment_page(storage: ExperimentStorage) -> None:
             name=name,
             data=str(Path(data).expanduser().resolve()),
             description=description,
+            model=model,
             scale=scale,
             device=device,
             imgsz=int(imgsz),
@@ -243,7 +248,15 @@ def _show_metrics(rows: list[dict[str, Any]]) -> None:
     st.dataframe(rows, hide_index=True, width='stretch')
     chart_columns = [
         key
-        for key in ("fitness", "map50_95", "map50", "precision", "recall")
+        for key in (
+            "fitness",
+            "map50_95",
+            "map50",
+            "precision",
+            "recall",
+            "mask_map50_95",
+            "mask_map50",
+        )
         if any(key in row for row in rows)
     ]
     if len(rows) > 1 and chart_columns:
@@ -303,6 +316,7 @@ def _experiments_page(storage: ExperimentStorage) -> None:
             {
                 "name": record.name,
                 "type": record.action,
+                "model": MODEL_FAMILIES[record.model],
                 "scale": record.scale,
                 "status": record.status,
                 "export": record.export_status,
@@ -314,13 +328,19 @@ def _experiments_page(storage: ExperimentStorage) -> None:
         )
     st.dataframe(table, hide_index=True, width='stretch')
 
-    labels = {record.id: f"{record.name} · {record.scale} · {record.status}" for record in records}
+    labels = {
+        record.id: f"{record.name} · {MODEL_FAMILIES[record.model]} ({record.scale}) · {record.status}"
+        for record in records
+    }
     selected_id = st.selectbox("Experiment", list(labels), format_func=labels.get)
     record = storage.get(selected_id)
     rows = storage.metrics(record.id, _metric_kind(record))
 
     st.subheader(record.name)
-    st.caption(f"Status: {record.status} · Model: YOLOv8{record.scale} · Device: {record.device}")
+    st.caption(
+        f"Status: {record.status} · Model: {MODEL_FAMILIES[record.model]} ({record.scale}) "
+        f"· Device: {record.device}"
+    )
     if record.error:
         st.error(record.error)
     if record.export_error:
@@ -350,7 +370,7 @@ def _experiments_page(storage: ExperimentStorage) -> None:
 
 def main() -> None:
     st.set_page_config(page_title="EdgeAI Experiments", page_icon="", layout="wide")
-    st.title("EdgeAI YOLOv8 Experiments")
+    st.title("EdgeAI YOLO Experiments")
     storage = ExperimentStorage(DATABASE_PATH)
     page = st.sidebar.radio("Workspace", ["New Experiment", "Experiments"])
     st.sidebar.button("Refresh")

@@ -1,12 +1,13 @@
 # EdgeAI System
 
 EdgeAI System is a small school/research project for training and evaluating
-YOLOv8 object-detection models from a local Streamlit dashboard.
+YOLOv8 detection and YOLO26 instance segmentation models from a local
+Streamlit dashboard.
 
 ## Features
 
-- Train all five YOLOv8 model sizes: nano (`n`), small (`s`), medium (`m`),
-  large (`l`), and extra-large (`x`).
+- Train all five YOLOv8 or YOLO26 model sizes: nano (`n`), small (`s`),
+  medium (`m`), large (`l`), and extra-large (`x`).
 - Tune hyperparameters with Ultralytics' built-in genetic algorithm.
 - Evaluate trained checkpoints on the validation or test split.
 - Store experiment status, epoch metrics, tuning trials, evaluation metrics,
@@ -40,8 +41,12 @@ Ultralytics downloads model weights the first time a scale is used.
 
 ## Using the dashboard
 
-1. On **New Experiment**, choose training or genetic tuning, select a YOLO
-   scale, a CPU or detected GPU, and a local Ultralytics dataset YAML.
+1. On **New Experiment**, choose training or genetic tuning, select YOLOv8 or
+   YOLO26 Segmentation, a model scale, a CPU or detected GPU, and a local
+   Ultralytics dataset YAML. YOLO26 uses the segmentation checkpoint for the
+   selected scale (for example, `yolo26n-seg.pt`) and requires polygon labels.
+   The dashboard selects the local Alfalfa segmentation dataset for this option
+   when available.
 2. On **Experiments**, use **Refresh** to update status and view stored metrics
    or the worker log.
 3. For a completed tuning run, click **Train with best settings** to start a

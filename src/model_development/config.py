@@ -9,13 +9,18 @@ from typing import Any
 import yaml
 
 MODEL_SCALES = ("n", "s", "m", "l", "x")
+MODEL_FAMILIES = {"yolov8": "YOLOv8", "yolo26": "YOLO26 Segmentation"}
+LEGACY_MODEL = "yolov8"
 MODEL_WEIGHTS_DIR = Path(__file__).resolve().parents[2] / "weights"
 
 
-def model_checkpoint(scale: str) -> str:
+def model_checkpoint(model: str, scale: str) -> str:
+    if model not in MODEL_FAMILIES:
+        raise ValueError(f"Unknown model: {model}")
     if scale not in MODEL_SCALES:
         raise ValueError(f"Unknown model scale: {scale}")
-    return str(MODEL_WEIGHTS_DIR / f"yolov8{scale}.pt")
+    suffix = "-seg" if model == "yolo26" else ""
+    return str(MODEL_WEIGHTS_DIR / f"{model}{scale}{suffix}.pt")
 
 
 def available_devices() -> list[str]:
@@ -55,6 +60,7 @@ class ExperimentConfig:
     name: str
     data: str
     description: str = ""
+    model: str = "yolo26"
     scale: str = "n"
     device: str = "cpu"
     imgsz: int = 640
@@ -71,7 +77,8 @@ class ExperimentConfig:
         if not self.name.strip():
             raise ValueError("Experiment name cannot be empty")
         self.description = self.description.strip()
-        model_checkpoint(self.scale)
+        self.model = self.model.strip().lower()
+        model_checkpoint(self.model, self.scale) # validate model and scale
         self.device = self.device.strip().lower()
         if self.device != "cpu" and not all(
             part.isdecimal() for part in self.device.split(",")
@@ -88,7 +95,7 @@ class ExperimentConfig:
 
     @property
     def checkpoint(self) -> str:
-        return self.weights or model_checkpoint(self.scale)
+        return self.weights or model_checkpoint(self.model, self.scale)
 
     def yolo_args(self) -> dict[str, Any]:
         args = {
@@ -107,4 +114,6 @@ class ExperimentConfig:
 
     @classmethod
     def from_dict(cls, values: dict[str, Any]) -> ExperimentConfig:
+        if values.get("model") is None:
+            values = {**values, "model": LEGACY_MODEL}
         return cls(**values)

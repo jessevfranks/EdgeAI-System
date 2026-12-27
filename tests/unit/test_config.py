@@ -16,15 +16,22 @@ def _dataset(tmp_path: Path) -> Path:
     return path
 
 
+@pytest.mark.parametrize("model", ["yolov8", "yolo26"])
 @pytest.mark.parametrize("scale", ["n", "s", "m", "l", "x"])
-def test_model_checkpoint(scale: str) -> None:
-    expected = Path(__file__).resolve().parents[2] / "weights" / f"yolov8{scale}.pt"
-    assert model_checkpoint(scale) == str(expected)
+def test_model_checkpoint(model: str, scale: str) -> None:
+    suffix = "-seg" if model == "yolo26" else ""
+    expected = Path(__file__).resolve().parents[2] / "weights" / f"{model}{scale}{suffix}.pt"
+    assert model_checkpoint(model, scale) == str(expected)
 
 
 def test_invalid_scale_is_rejected() -> None:
     with pytest.raises(ValueError, match="Unknown model scale"):
-        model_checkpoint("xxl")
+        model_checkpoint("yolov8", "xxl")
+
+
+def test_invalid_model_is_rejected() -> None:
+    with pytest.raises(ValueError, match="Unknown model"):
+        model_checkpoint("yolo99", "n")
 
 
 def test_config_round_trip(tmp_path: Path) -> None:
@@ -33,10 +40,12 @@ def test_config_round_trip(tmp_path: Path) -> None:
         name="test",
         data=str(_dataset(tmp_path)),
         description="  compare longer tuning  ",
+        model="yolo26",
         scale="s",
     )
     restored = ExperimentConfig.from_dict(config.to_dict())
     assert restored == config
+    assert Path(restored.checkpoint).name == "yolo26s-seg.pt"
     assert restored.description == "compare longer tuning"
 
 

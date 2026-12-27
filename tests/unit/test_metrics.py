@@ -26,6 +26,24 @@ def test_normalize_detection_metrics_and_fitness() -> None:
     assert metrics["fitness"] == pytest.approx(0.43)
 
 
+def test_normalize_segmentation_metrics() -> None:
+    metrics = normalize_metrics(
+        {
+            "metrics/precision(M)": "0.75",
+            "metrics/recall(M)": "0.6",
+            "metrics/mAP50(M)": "0.65",
+            "metrics/mAP50-95(M)": "0.45",
+        }
+    )
+
+    assert metrics == {
+        "mask_precision": 0.75,
+        "mask_recall": 0.6,
+        "mask_map50": 0.65,
+        "mask_map50_95": 0.45,
+    }
+
+
 def test_results_csv_tolerates_headers_and_rows(tmp_path: Path) -> None:
     source = tmp_path / "results.csv"
     source.write_text(

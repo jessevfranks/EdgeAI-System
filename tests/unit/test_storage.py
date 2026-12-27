@@ -33,6 +33,25 @@ def test_create_list_and_update_status(tmp_path: Path) -> None:
     assert exporting.export_error == "TensorRT unavailable"
 
 
+@pytest.mark.parametrize("model_fields", [{}, {"model": None}, {"model": "yolo26"}])
+def test_saved_model_family(tmp_path: Path, model_fields: dict) -> None:
+    storage = ExperimentStorage(tmp_path / "experiments.sqlite3")
+    record = storage.create_experiment(_config(tmp_path))
+    saved = record.config.copy()
+    saved.pop("model")
+    saved.update(model_fields)
+    with sqlite3.connect(storage.path) as db:
+        db.execute(
+            "UPDATE experiments SET config_json = ? WHERE id = ?",
+            (json.dumps(saved), record.id),
+        )
+
+    stored = storage.get(record.id)
+    expected = model_fields.get("model") or "yolov8"
+    assert stored.model == expected
+    assert ExperimentConfig.from_dict(stored.config).model == expected
+
+
 def test_metric_upserts_are_idempotent(tmp_path: Path) -> None:
     storage = ExperimentStorage(tmp_path / "experiments.sqlite3")
     record = storage.create_experiment(_config(tmp_path))

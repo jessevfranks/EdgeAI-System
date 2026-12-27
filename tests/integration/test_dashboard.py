@@ -27,8 +27,11 @@ def test_dashboard_pages_render() -> None:
     dashboard = Path(__file__).resolve().parents[2] / "src" / "model_development" / "dashboard.py"
     app = AppTest.from_file(str(dashboard)).run(timeout=20)
     assert not app.exception
-    assert app.title[0].value == "EdgeAI YOLOv8 Experiments"
+    assert app.title[0].value == "EdgeAI YOLO Experiments"
     assert any(widget.label == "Description" for widget in app.text_input)
+    model = next(widget for widget in app.selectbox if widget.label == "Model")
+    assert model.options == ["YOLOv8", "YOLO26 Segmentation"]
+    assert model.value == "yolov8"
     app.sidebar.radio[0].set_value("Experiments")
     app.run(timeout=20)
     assert not app.exception
@@ -49,10 +52,17 @@ def test_device_options_follow_available_gpus(monkeypatch) -> None:
 def test_completed_run_configs_are_simple(tmp_path: Path) -> None:
     storage = ExperimentStorage(tmp_path / "experiments.sqlite3")
     tuning = storage.create_experiment(
-        ExperimentConfig(action="tune", name="tune", data=str(_dataset(tmp_path)), epochs=20)
+        ExperimentConfig(
+            action="tune",
+            name="tune",
+            data=str(_dataset(tmp_path)),
+            model="yolo26",
+            epochs=20,
+        )
     )
     promoted = _promoted_config(tuning, {"hyperparameters": {"lr0": 0.005}})
     assert promoted.action == "train"
+    assert promoted.model == "yolo26"
     assert promoted.epochs == 300
     assert promoted.hyperparameters == {"lr0": 0.005}
 
@@ -60,6 +70,7 @@ def test_completed_run_configs_are_simple(tmp_path: Path) -> None:
     checkpoint.write_bytes(b"best")
     evaluation = _evaluation_config(tuning, str(checkpoint), "test")
     assert evaluation.action == "evaluate"
+    assert evaluation.model == "yolo26"
     assert evaluation.weights == str(checkpoint)
 
 

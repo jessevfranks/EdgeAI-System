@@ -1,1 +1,1 @@
-"""EdgeAI research tooling for YOLOv8 experiments."""
+"""EdgeAI research tooling for YOLO experiments."""

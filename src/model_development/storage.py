@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .config import ExperimentConfig
+from .config import LEGACY_MODEL, ExperimentConfig
 
 
 @dataclass(slots=True)
@@ -50,6 +50,11 @@ class ExperimentRecord:
     @property
     def scale(self) -> str:
         return self.config["scale"]
+
+    @property
+    def model(self) -> str:
+        model = self.config.get("model")
+        return LEGACY_MODEL if model is None else model
 
     @property
     def device(self) -> str:
