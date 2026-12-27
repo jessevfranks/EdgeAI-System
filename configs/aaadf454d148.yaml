@@ -1,0 +1,9 @@
+# test for experiment aaadf454d148, correlates to Alfalfa Detection YOLOv8n Train v2
+model: artifacts/aaadf454d148/train/weights/best.pt
+input_directory: data/testing/alfalfa_detections_aaadf454d148/input
+device: "cpu"
+imgsz: 640
+confidence: 0.5
+iou: 0.7
+storage_root: data/testing/alfalfa_detections_aaadf454d148
+fps: -1 # unrestricted
