@@ -1,4 +1,5 @@
 model: artifacts/<experiment-id>/train/weights/best.engine
+task: detect
 input_directory: data/onboard/input
 device: "0"
 imgsz: 640

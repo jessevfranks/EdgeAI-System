@@ -1,5 +1,6 @@
 # test for experiment aaadf454d148, correlates to Alfalfa Detection YOLOv8n Train v2
 model: artifacts/aaadf454d148/train/weights/best.pt
+task: detect
 input_directory: data/testing/alfalfa_detections_aaadf454d148/input
 device: "cpu"
 imgsz: 640

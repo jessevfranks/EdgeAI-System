@@ -1,0 +1,10 @@
+# test for experiment 7ab065099f52, YOLO26 nano with augmentation, no tuning
+model: artifacts/7ab065099f52/train/weights/best.pt
+task: segment
+input_directory: data/testing/alfalfa_segments_7ab065099f52_async/input
+device: "cpu"
+imgsz: 640
+confidence: 0.3
+iou: 0.7
+storage_root: data/testing/alfalfa_segments_7ab065099f52_async
+fps: -1

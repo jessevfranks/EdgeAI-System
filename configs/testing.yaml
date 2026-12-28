@@ -1,5 +1,6 @@
 # Reserved for the onboard RGB inference pipeline.
 model: artifacts/c5f10924e4a7/train/weights/best.pt
+task: detect
 input_directory: data/testing/potted_plants_v1/input
 device: "cpu"
 imgsz: 640

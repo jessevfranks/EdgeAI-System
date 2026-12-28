@@ -62,6 +62,7 @@ def test_orchestrator_constructs_and_runs_stages_in_order(monkeypatch, tmp_path:
         model_path,
         storage_root=tmp_path,
         device="1",
+        task="segment",
         imgsz=320,
         confidence=0.4,
         iou=0.6,
@@ -76,6 +77,7 @@ def test_orchestrator_constructs_and_runs_stages_in_order(monkeypatch, tmp_path:
             {
                 "model_path": model_path,
                 "device": "1",
+                "task": "segment",
                 "imgsz": 320,
                 "confidence": 0.4,
                 "iou": 0.6,
@@ -95,7 +97,7 @@ def test_orchestrator_stops_when_a_stage_fails(monkeypatch, tmp_path: Path):
     events: list[object] = []
     outputs = (object(), object(), object(), object())
     install_fake_stages(monkeypatch, events, outputs)
-    orchestrator = OnboardOrchestrator(tmp_path / "model.engine", tmp_path)
+    orchestrator = OnboardOrchestrator(tmp_path / "model.engine", tmp_path, task="detect")
 
     def fail(frame):
         events.append(("infer_failed", frame))
@@ -121,7 +123,7 @@ def test_orchestrator_runs_stream_synchronously_when_requested(
     events: list[object] = []
     outputs = (object(), object(), object(), object())
     install_fake_stages(monkeypatch, events, outputs)
-    orchestrator = OnboardOrchestrator(tmp_path / "model.engine", tmp_path)
+    orchestrator = OnboardOrchestrator(tmp_path / "model.engine", tmp_path, task="detect")
     first = Image.new("RGB", (1, 1), "red")
     second = Image.new("RGB", (1, 1), "blue")
     first_time = datetime(2026, 10, 20, 12, tzinfo=UTC)
@@ -198,7 +200,7 @@ def test_threaded_stream_overlaps_frames_with_one_worker_per_stage(
     monkeypatch.setattr(orchestrator_module, "ImagePipeline", FakeProcessor)
     monkeypatch.setattr(orchestrator_module, "InferencePipeline", FakeInference)
     monkeypatch.setattr(orchestrator_module, "VariCalculator", FakeVari)
-    orchestrator = OnboardOrchestrator(tmp_path / "model.engine", tmp_path)
+    orchestrator = OnboardOrchestrator(tmp_path / "model.engine", tmp_path, task="detect")
     frames = (
         StreamFrame(Image.new("RGB", (1, 1), "red"), datetime.now(UTC), tmp_path / "1.png"),
         StreamFrame(Image.new("RGB", (1, 1), "blue"), datetime.now(UTC), tmp_path / "2.png"),
@@ -224,7 +226,7 @@ def test_threaded_stream_propagates_stage_failure_and_stops_workers(
     events: list[object] = []
     outputs = (object(), object(), object(), object())
     install_fake_stages(monkeypatch, events, outputs)
-    orchestrator = OnboardOrchestrator(tmp_path / "model.engine", tmp_path)
+    orchestrator = OnboardOrchestrator(tmp_path / "model.engine", tmp_path, task="detect")
 
     def fail(frame):
         raise RuntimeError("inference failed")
@@ -244,7 +246,7 @@ def test_orchestrator_logs_run_and_average_stage_timings(
     events: list[object] = []
     outputs = (object(), object(), object(), object())
     install_fake_stages(monkeypatch, events, outputs)
-    orchestrator = OnboardOrchestrator(tmp_path / "model.engine", tmp_path)
+    orchestrator = OnboardOrchestrator(tmp_path / "model.engine", tmp_path, task="detect")
     frame = StreamFrame(
         Image.new("RGB", (1, 1)),
         datetime(2026, 10, 20, 12, tzinfo=UTC),
@@ -270,7 +272,7 @@ def test_orchestrator_logs_empty_run_without_per_image_averages(
     monkeypatch, tmp_path: Path, caplog
 ):
     install_fake_stages(monkeypatch, [], (object(), object(), object(), object()))
-    orchestrator = OnboardOrchestrator(tmp_path / "model.engine", tmp_path)
+    orchestrator = OnboardOrchestrator(tmp_path / "model.engine", tmp_path, task="detect")
 
     with caplog.at_level("INFO", logger=orchestrator_module.__name__):
         list(orchestrator.run_stream(()))

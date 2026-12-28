@@ -22,9 +22,7 @@ def test_converter_exports_static_fp16_artifacts(monkeypatch, tmp_path: Path) ->
     checkpoint = tmp_path / "best.pt"
     checkpoint.write_bytes(b"checkpoint")
     FakeExportModel.calls.clear()
-    monkeypatch.setattr(
-        "model_development.conversion.yolo_class", lambda: FakeExportModel
-    )
+    monkeypatch.setattr("model_development.conversion.YOLO", FakeExportModel)
 
     result = ModelArtifactConverter(checkpoint, "1", 320).convert()
 
@@ -66,9 +64,7 @@ def test_converter_rejects_missing_export_outputs(monkeypatch, tmp_path: Path) -
         def export(self, **kwargs) -> None:
             checkpoint.with_suffix(".onnx").touch()
 
-    monkeypatch.setattr(
-        "model_development.conversion.yolo_class", lambda: IncompleteExportModel
-    )
+    monkeypatch.setattr("model_development.conversion.YOLO", IncompleteExportModel)
 
     with pytest.raises(RuntimeError, match="best.engine"):
         ModelArtifactConverter(checkpoint, "0", 640).convert()

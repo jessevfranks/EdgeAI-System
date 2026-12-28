@@ -44,11 +44,12 @@ def main(arguments: list[str] | None = None) -> int:
             imgsz=config.imgsz,
             confidence=config.confidence,
             iou=config.iou,
+            task=config.task,
         )
         for result in orchestrator.run_stream(source, threaded=not args.synchronous):
             frame_id = result.acquired_frame.metadata.frame_id
-            detections = len(result.inference_result.detections)
-            print(f"Processed frame {frame_id}: {detections} detections")
+            instances = len(result.inference_result.instances)
+            print(f"Processed frame {frame_id}: {instances} instances")
     except KeyboardInterrupt:
         print("Stopped.")
         return 0

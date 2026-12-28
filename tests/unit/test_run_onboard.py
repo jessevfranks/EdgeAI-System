@@ -24,6 +24,7 @@ def test_test_images_command_runs_directory_source(
         input_directory=tmp_path,
         storage_root="data/onboard",
         device="cpu",
+        task="segment",
         imgsz=320,
         confidence=0.4,
         iou=0.6,
@@ -48,7 +49,7 @@ def test_test_images_command_runs_directory_source(
             events.append(("run_stream", source, threaded))
             yield SimpleNamespace(
                 acquired_frame=SimpleNamespace(metadata=SimpleNamespace(frame_id=7)),
-                inference_result=SimpleNamespace(detections=(object(), object())),
+                inference_result=SimpleNamespace(instances=(object(), object())),
             )
 
     monkeypatch.setattr(onboard, "OnboardConfig", FakeConfig)
@@ -70,6 +71,7 @@ def test_test_images_command_runs_directory_source(
                 "model_path": "model.pt",
                 "storage_root": "data/onboard",
                 "device": "cpu",
+                "task": "segment",
                 "imgsz": 320,
                 "confidence": 0.4,
                 "iou": 0.6,
@@ -78,7 +80,7 @@ def test_test_images_command_runs_directory_source(
     ]
     assert events[3][0] == "run_stream"
     assert events[3][2] is expected_threaded
-    assert capsys.readouterr().out == "Processed frame 7: 2 detections\n"
+    assert capsys.readouterr().out == "Processed frame 7: 2 instances\n"
 
 
 def test_test_images_command_treats_keyboard_interrupt_as_clean_stop(
@@ -89,6 +91,7 @@ def test_test_images_command_treats_keyboard_interrupt_as_clean_stop(
         input_directory=tmp_path,
         storage_root="data/onboard",
         device="cpu",
+        task="segment",
         imgsz=320,
         confidence=0.4,
         iou=0.6,

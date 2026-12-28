@@ -10,6 +10,7 @@ def _write_config(path: Path, fps: str = "3") -> None:
         "\n".join(
             (
                 "model: model.pt",
+                "task: detect",
                 "input_directory: data/testing/input",
                 'device: "cpu"',
                 "imgsz: 640",
@@ -31,6 +32,7 @@ def test_onboard_config_loads_yaml(tmp_path: Path) -> None:
 
     assert config == OnboardConfig(
         model="model.pt",
+        task="detect",
         input_directory="data/testing/input",
         device="cpu",
         imgsz=640,
@@ -65,3 +67,12 @@ def test_onboard_config_requires_nonzero_fps(tmp_path: Path) -> None:
 
     _write_config(path, fps="-1")
     assert OnboardConfig.from_yaml(path).fps == -1
+
+
+@pytest.mark.parametrize("task_line", ["", "task: classify", "task: null"])
+def test_onboard_config_requires_a_supported_task(tmp_path: Path, task_line: str) -> None:
+    path = tmp_path / "onboard.yaml"
+    _write_config(path)
+    path.write_text(path.read_text().replace("task: detect", task_line))
+    with pytest.raises(ValueError, match="[Tt]ask"):
+        OnboardConfig.from_yaml(path)

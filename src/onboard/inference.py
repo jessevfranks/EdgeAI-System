@@ -1,4 +1,4 @@
-"""Run object detection on processed onboard frames."""
+"""Run YOLO detection or instance segmentation on processed onboard frames."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from PIL import Image
 from ultralytics import YOLO
 
 from .acquisition import FrameMetadata
+from .config import InferenceTask, validate_task
 from .processing import ProcessedFrame
 
 logger = logging.getLogger(__name__)
@@ -32,15 +33,75 @@ class Detection:
 
 
 @dataclass(frozen=True, slots=True)
+class Segment(Detection):
+    """A detected instance with a polygon in processed-image pixel coordinates."""
+
+    polygon: tuple[tuple[float, float], ...]
+
+
+@dataclass(frozen=True, slots=True)
 class InferenceResult:
-    """Stored outputs and detections for one processed frame."""
+    """Stored outputs and instances for one processed frame."""
 
     metadata: FrameMetadata
     model_path: Path
     processed_path: Path
     annotated_path: Path
     json_path: Path
-    detections: tuple[Detection, ...]
+    task: InferenceTask
+    instances: tuple[Detection, ...]
+
+
+def yolo_class():
+    """Return the model class so inference tests can substitute a fake."""
+    return YOLO
+
+
+class _DetectionStrategy:
+    collection = "detections"
+
+    def instances(self, result: Any) -> tuple[Detection, ...]:
+        if result.masks is not None and len(result.masks):
+            raise ValueError("Task 'detect' received instance masks from the model")
+        return self._boxes(result)
+
+    @staticmethod
+    def _boxes(result: Any) -> tuple[Detection, ...]:
+        boxes = result.boxes
+        if boxes is None or len(boxes) == 0:
+            return ()
+
+        return tuple(
+            Detection(
+                x_min=float(row[0]),
+                y_min=float(row[1]),
+                x_max=float(row[2]),
+                y_max=float(row[3]),
+                class_id=int(class_id),
+                class_name=str(result.names[int(class_id)]),
+                confidence=float(confidence),
+            )
+            for row, confidence, class_id in zip(
+                boxes.xyxy.cpu().tolist(),
+                boxes.conf.cpu().tolist(),
+                boxes.cls.cpu().tolist(),
+                strict=True,
+            )
+        )
+
+
+class _SegmentationStrategy(_DetectionStrategy):
+    collection = "segments"
+
+    def instances(self, result: Any) -> tuple[Segment, ...]:
+        boxes = self._boxes(result)
+        polygons = () if result.masks is None else result.masks.xy
+        if len(boxes) != len(polygons):
+            raise ValueError("Expected one mask per box for task 'segment'")
+        return tuple(
+            Segment(**asdict(box), polygon=tuple((float(x), float(y)) for x, y in xy))
+            for box, xy in zip(boxes, polygons, strict=True)
+        )
 
 
 class InferencePipeline:
@@ -54,7 +115,12 @@ class InferencePipeline:
         confidence: float = 0.25,
         iou: float = 0.7,
         storage_root: str | Path = "data/onboard",
+        *,
+        task: InferenceTask,
     ) -> None:
+        validate_task(task)
+        self.task = task
+        self._strategy = _DetectionStrategy() if task == "detect" else _SegmentationStrategy()
         self.model_path = Path(model_path).expanduser().resolve()
         self.device = device.strip().lower()
         if self.device == "cpu":
@@ -74,13 +140,20 @@ class InferencePipeline:
         self.confidence = confidence
         self.iou = iou
 
+        self.model = yolo_class()(str(self.model_path), task=task)
+        self._check_model_task(getattr(self.model, "task", None))
+
         storage_root = Path(storage_root).expanduser().resolve()
         self.annotated_dir = storage_root / "annotated"
-        self.detections_dir = storage_root / "detections"
+        self.results_dir = storage_root / self._strategy.collection
         self.annotated_dir.mkdir(parents=True, exist_ok=True)
-        self.detections_dir.mkdir(parents=True, exist_ok=True)
+        self.results_dir.mkdir(parents=True, exist_ok=True)
 
-        self.model = YOLO(str(self.model_path), task="detect")
+    def _check_model_task(self, model_task: str | None) -> None:
+        if model_task is not None and model_task != self.task:
+            raise ValueError(
+                f"Model task '{model_task}' does not match configured task '{self.task}'"
+            )
 
     def infer(self, frame: ProcessedFrame) -> InferenceResult:
         """Infer from a stored processed image and persist its results."""
@@ -102,7 +175,7 @@ class InferencePipeline:
             verbose=False,
             save=False,
         )
-        
+
         logger.info(
             "model.predict took %.6f seconds",
             time.perf_counter() - predict_started_at,
@@ -110,14 +183,14 @@ class InferencePipeline:
         if len(results) != 1:
             raise RuntimeError("Expected one inference result for one processed frame")
 
+        # TensorRT is loaded lazily by the predictor; its metadata is available here.
+        predictor = getattr(self.model, "predictor", None)
+        backend = getattr(predictor, "model", None)
+        self._check_model_task(getattr(backend, "task", None))
         model_result = results[0]
-        detections = self._detections(model_result)
+        instances = self._strategy.instances(model_result)
         annotated_path = self.annotated_dir / frame.metadata.filename
-        json_path = self.detections_dir / f"{Path(frame.metadata.filename).stem}.json"
-
-        # Ultralytics returns plotted images in BGR channel order.
-        plotted = model_result.plot()
-        Image.fromarray(plotted[:, :, ::-1]).save(annotated_path, format="PNG")
+        json_path = self.results_dir / f"{Path(frame.metadata.filename).stem}.json"
 
         inference_result = InferenceResult(
             metadata=frame.metadata,
@@ -125,50 +198,24 @@ class InferencePipeline:
             processed_path=frame.processed_path,
             annotated_path=annotated_path,
             json_path=json_path,
-            detections=detections,
+            task=self.task,
+            instances=instances,
         )
-        self._save_json(inference_result)
+        serialized = self._serialize(inference_result)
+        # Ultralytics returns plotted images in BGR channel order.
+        plotted = model_result.plot()
+        Image.fromarray(plotted[:, :, ::-1]).save(annotated_path, format="PNG")
+        json_path.write_text(serialized, encoding="utf-8")
         return inference_result
 
-    @staticmethod
-    def _detections(model_result: Any) -> tuple[Detection, ...]:
-        boxes = model_result.boxes
-        if boxes is None or len(boxes) == 0:
-            return ()
-
-        coordinates = boxes.xyxy.cpu().tolist()
-        confidences = boxes.conf.cpu().tolist()
-        class_ids = boxes.cls.cpu().tolist()
-
-        detections = []
-        for coordinates_row, confidence, class_id_value in zip(
-            coordinates, confidences, class_ids, strict=True
-        ):
-            class_id = int(class_id_value)
-            detections.append(
-                Detection(
-                    x_min=float(coordinates_row[0]),
-                    y_min=float(coordinates_row[1]),
-                    x_max=float(coordinates_row[2]),
-                    y_max=float(coordinates_row[3]),
-                    class_id=class_id,
-                    class_name=str(model_result.names[class_id]),
-                    confidence=float(confidence),
-                )
-            )
-        return tuple(detections)
-
-    @staticmethod
-    def _save_json(result: InferenceResult) -> None:
+    def _serialize(self, result: InferenceResult) -> str:
         record = {
             "frame_id": result.metadata.frame_id,
             "captured_at": result.metadata.captured_at.isoformat(),
             "model_path": str(result.model_path),
             "processed_path": str(result.processed_path),
             "annotated_path": str(result.annotated_path),
-            "detections": [asdict(detection) for detection in result.detections],
+            "task": result.task,
+            self._strategy.collection: [asdict(instance) for instance in result.instances],
         }
-        result.json_path.write_text(
-            json.dumps(record, indent=2) + "\n",
-            encoding="utf-8",
-        )
+        return json.dumps(record, indent=2, allow_nan=False) + "\n"

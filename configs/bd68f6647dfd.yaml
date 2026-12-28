@@ -1,5 +1,6 @@
 # test for experiment bd68f6647dfd, baseline nano with no tuning or augmentation
 model: artifacts/bd68f6647dfd/train/weights/best.pt
+task: detect
 input_directory: data/testing/alfalfa_detections_bd68f6647dfd/input
 device: "cpu"
 imgsz: 640

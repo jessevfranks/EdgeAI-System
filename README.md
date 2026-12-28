@@ -85,8 +85,9 @@ data/
 |       |-- input/                 # Test images supplied by the user
 |       |-- raw/                   # Stored RGB captures
 |       |-- processed/             # Images after preprocessing
-|       |-- annotated/             # Detection images
+|       |-- annotated/             # Boxes or instance masks drawn on the image
 |       |-- detections/            # Detection JSON
+|       |-- segments/              # Segmentation JSON
 |       |-- vari/                  # VARI JSON and NPZ arrays
 |       `-- vari_overlays/         # Optional colorized VARI images
 `-- onboard/                       # Default live-pipeline storage_root
@@ -94,6 +95,7 @@ data/
     |-- processed/
     |-- annotated/
     |-- detections/
+    |-- segments/
     |-- vari/
     `-- vari_overlays/                 # Optional
 ```
@@ -139,11 +141,12 @@ processed = ImagePipeline().process(acquired)
 inference = InferencePipeline(
     "artifacts/<experiment-id>/train/weights/best.engine",
     device="0",
+    task="detect",
 ).infer(processed)
 vari = VariCalculator().compute(inference)
 
-for detection in inference.detections:
-    print(detection.class_name, detection.confidence)
+for instance in inference.instances:
+    print(instance.class_name, instance.confidence)
 ```
 
 `OnboardOrchestrator` constructs these stages and runs the same sequence for
@@ -153,17 +156,23 @@ applications that want a single entry point:
 from onboard import OnboardOrchestrator
 
 result = OnboardOrchestrator(
-    "artifacts/<experiment-id>/train/weights/best.engine",
-    device="0",
+    "weights/yolo26n-seg.pt",
+    device="cpu",
+    task="segment",
 ).run(camera_image)
+
+for segment in result.inference_result.instances:
+    print(segment.class_name, segment.polygon)
 ```
 
 ### Testing the onboard pipeline with images
 
-For the included example, set `model`, `input_directory`, `device`, `imgsz`,
+For the included example, set `model`, `task`, `input_directory`, `device`, `imgsz`,
 `confidence`, `iou`, `storage_root`, and `fps` in `configs/testing.yaml`. Its
 checked-in `model` value contains a machine-specific experiment ID, so replace
-it with an existing local checkpoint before running the command:
+it with an existing local checkpoint before running the command. Use
+`task: detect` for YOLOv8 detection or `task: segment` for YOLO26 instance
+segmentation.
 
 ```powershell
 python scripts/run_onboard.py test-images --config configs/testing.yaml
@@ -202,46 +211,49 @@ it is ahead of schedule. It exits after all selected images finish, or cleanly
 when interrupted with Ctrl+C.
 
 Each image passes through acquisition, processing, inference, and VARI using
-the same `storage_root`. The command prints frame completion and detection
-counts, but does not collect performance metrics.
+the same `storage_root`. The command prints the instance count for each frame.
 
 For CPU testing, pass `best.pt` with `device="cpu"`. CUDA inference requires a
 `.engine` model and a numeric device such as `"0"`; CPU inference requires a
 `.pt` model. Inference does not export checkpoints or download model files.
-Results use the frame filename and are stored under `<storage_root>/annotated/`
-and `<storage_root>/detections/`.
+Both tasks save annotated images under `<storage_root>/annotated/`. Detection
+JSON goes in `detections/` with a `detections` array. Segmentation JSON goes in
+`segments/` with a `segments` array. Each segment includes its class,
+confidence, bounding box, and a polygon of `[x, y]` points in processed-image
+pixel coordinates. Both JSON formats record the selected task.
 
-### Per-detection VARI
+### Per-instance VARI
 
-Compute `(g-r)/(g+r-b)` from every pixel inside each detection's bounding box:
+VARI computes `(g-r)/(g+r-b)` over the full box for detections and the
+rasterized polygon for segments.
 
 ```python
 import numpy as np
 from onboard import VariCalculator
 
 vari_result = VariCalculator().compute(inference)
-for detection in vari_result.detections:
-    print(detection.detection.class_name, detection.mean, detection.valid_pixels)
+for entry in vari_result.instances:
+    print(entry.instance.class_name, entry.total_pixels, entry.valid_pixels)
 
 with np.load(vari_result.npz_path, allow_pickle=False) as arrays:
-    first_map = arrays["detection_0"] if vari_result.detections else None
+    first_map = arrays["instance_0"] if vari_result.instances else None
 ```
 
 The calculator uses the processed RGB image so detection coordinates align.
 Color-altering preprocessing therefore affects VARI. Box minima round down,
 maxima round up, and bounds clip to the image; maximum bounds are exclusive.
-Overlapping detections retain their own maps, including background pixels.
-Zero denominators produce `NaN` pixels excluded from statistics; other values
-are preserved, including values outside `[-1, 1]`.
+Polygon vertices round down to pixel coordinates before rasterization.
+Overlapping instances retain separate maps. Pixels outside a segment polygon
+and pixels with zero denominators are `NaN`. Other values are preserved,
+including values outside `[-1, 1]`.
 
-Each frame produces `<storage_root>/vari/<frame_stem>.json` with detection
-metadata, clipped bounds `(x_min, y_min, x_max, y_max)`, pixel counts, mean,
-median, minimum, and maximum. A matching compressed `.npz` stores float32 maps
-under `detection_0`, `detection_1`, etc., in inference order. JSON records each
-array key and links to the source image, inference JSON, and NPZ file. Empty
-boxes or boxes without valid pixels have null statistics. Frames without
-detections produce an empty detection list and archive. Recomputing replaces
-both files.
+Each frame produces `<storage_root>/vari/<frame_stem>.json` with instance
+metadata, clipped bounds, and pixel counts. For segments, `total_pixels` counts
+pixels covered by the polygon, and `valid_pixels` counts the finite VARI values
+among those pixels. A matching compressed `.npz` stores float32 maps under
+`instance_0`, `instance_1`, etc., in inference order. JSON records each array
+key and links to the source image, inference JSON, and NPZ file. Frames without
+instances produce an empty list and archive. Recomputing replaces both files.
 
 Keep the existing PNG images alongside these results: saved bounds reconstruct
 RGB crops without storing duplicate images. Supply the same `storage_root` to

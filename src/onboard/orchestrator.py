@@ -14,6 +14,7 @@ from threading import Event, Thread
 from PIL import Image
 
 from .acquisition import AcquiredFrame, ImageAcquirer
+from .config import InferenceTask
 from .inference import InferencePipeline, InferenceResult
 from .processing import ImagePipeline, ProcessedFrame
 from .sources import StreamFrame
@@ -87,6 +88,8 @@ class OnboardOrchestrator:
         imgsz: int = 640,
         confidence: float = 0.25,
         iou: float = 0.7,
+        *,
+        task: InferenceTask,
     ) -> None:
         self.acquirer = ImageAcquirer(storage_root)
         self.processor = ImagePipeline(storage_root=storage_root)
@@ -98,6 +101,7 @@ class OnboardOrchestrator:
             confidence=confidence,
             iou=iou,
             storage_root=storage_root,
+            task=task,
         )
         self.vari = VariCalculator(storage_root)
 
